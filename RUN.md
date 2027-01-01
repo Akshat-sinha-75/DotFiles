@@ -1,5 +1,9 @@
 # Running Dot Files
 
+## Storage icon
+
+Open Dot Files once after installing. Each of the 20 dots represents 5% of internal storage, rounded to the nearest dot. The ring starts at the original red dot and fills clockwise. The app checks on foreground entry, every minute while visible and approximately every 30 minutes in the background. Android can defer background jobs. The icon uses disk statistics without reading file contents. Themed icons can hide the red color. Some launchers cache icons or remove pinned shortcuts when the active launcher entry changes. Re-add the current shortcut from the app drawer if needed.
+
 ## Install the ready-made APK
 
 1. Find `dist\DotFiles.apk` in this project. It is a locally signed, minified Android build for Android 8.0 or newer.

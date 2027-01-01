@@ -109,6 +109,12 @@ APK SHA-256 5033459fd4fd084c5dffcc010068ebb4ca1fc02d970b389e624e47ff1105b008
 
 APK SHA-256 cba37221f101347d56b0056f2dc6ba649c654f310d8c0a21e658164c75c3e619
 
+## 1.10 personal build
+
+27 JVM tests and 21 Android tests per emulator on Android 8 and 15. Android 15 release launcher showed six red dots and opened Dot Files from Meter6.
+
+APK SHA-256 3e9382e2d6a7c9f103889bbf37c9b2852b27be238a9f570ff462c47e156c53c1
+
 ## Limits
 
 This is a personal build. No physical handset, SD-card removal, USB disconnect, remote cloud provider, long-duration disk exhaustion, elapsed 30-day expiry, TalkBack session or Play Store submission was tested. Performance budgets in the roadmap are goals, not measured device benchmarks. Some fault cases were simulated with streams. The system checks above span development builds, with a final signed build smoke test recorded separately.

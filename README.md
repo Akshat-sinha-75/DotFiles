@@ -2,7 +2,7 @@
 
 A quiet Android file manager for finding, opening and organizing files. The first release should make three things obvious at every step — which folder you are in, what will change and how to recover if something goes wrong.
 
-**Personal build · 1.9** · This README sets the implementation order and release criteria. The [original design brief](dot_files_plan.md) preserves the visual specifications and feature ideas. Where the two differ, follow this roadmap.
+**Personal build · 1.10** · This README sets the implementation order and release criteria. The [original design brief](dot_files_plan.md) preserves the visual specifications and feature ideas. Where the two differ, follow this roadmap.
 
 ## Run Dot Files
 
