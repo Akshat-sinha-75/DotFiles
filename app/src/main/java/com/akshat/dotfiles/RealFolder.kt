@@ -35,13 +35,13 @@ fun PinButton(place: Place, lib: Library, model: BrowserModel) {
 @Composable
 fun RealFolder(path: List<Place>, lib: Library, model: BrowserModel, revision: Int,
                navigate: (List<Place>) -> Unit, pick: () -> Unit, send: (Place, Boolean) -> Unit,
-               read: suspend (Place) -> Contents = model::read) {
+               read: suspend (Place) -> Contents = model::read,
+               scroll: androidx.compose.foundation.lazy.grid.LazyGridState = rememberLazyGridState()) {
     val place = path.last()
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
     var preview by remember { mutableStateOf<Choice?>(null) }
     var info by remember { mutableStateOf<Document?>(null) }
-    val scroll = rememberLazyGridState()
     val ops = model.operations
     val editable by model.editable.collectAsState()
     preview?.let { file ->
@@ -52,7 +52,7 @@ fun RealFolder(path: List<Place>, lib: Library, model: BrowserModel, revision: I
     }
     var loading by remember { mutableStateOf(true) }
     var contents by remember { mutableStateOf<Contents>(Contents.Loading) }
-    LaunchedEffect(revision) {
+    LaunchedEffect(revision, lib.hidden, place) {
         loading = true
         contents = read(place)
         loading = false
@@ -103,6 +103,9 @@ fun RealFolder(path: List<Place>, lib: Library, model: BrowserModel, revision: I
                 }
             }
             val visible = filtered ?: return
+            if (!lib.hidden && remember(result) { result.rows.any { it.hidden } }) {
+                TextButton({ model.update { it.copy(hidden = true) } }) { Text("Show hidden files") }
+            }
             if (visible.isEmpty()) {
                 Text(when {
                     result.rows.isEmpty() -> "This folder is empty"

@@ -34,6 +34,7 @@ class BrowserModel(app: Application, private val saved: SavedStateHandle) : Andr
     private var refreshing: Job? = null
     val volumes = MutableStateFlow<List<Place>>(emptyList())
     val scan = MutableStateFlow<Scan?>(null)
+    val duplicates = MutableStateFlow<DuplicateReport?>(null)
     val scanCount = MutableStateFlow(0)
     val categories = MutableStateFlow<Map<Category, Usage>>(emptyMap())
     val folderSizes = MutableStateFlow<Map<Place, Usage>>(emptyMap())
@@ -47,6 +48,7 @@ class BrowserModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun rescan(roots: List<Place>, hidden: Boolean) {
         val old = indexing
         old?.cancel()
+        duplicates.value = null
         scan.value = null
         categories.value = emptyMap()
         folderSizes.value = emptyMap()
@@ -62,6 +64,7 @@ class BrowserModel(app: Application, private val saved: SavedStateHandle) : Andr
                 ensureActive()
                 folderSizes.value = folders
                 categories.value = groups
+                if (scan.value != found) duplicates.value = null
                 scan.value = found
                 changes.value++
             }

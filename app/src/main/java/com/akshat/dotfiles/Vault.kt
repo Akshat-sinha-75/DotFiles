@@ -51,7 +51,7 @@ class Vault(context: Context) {
 
     fun open(saved: SavedFile) = blob(saved.key).inputStream()
 
-    suspend fun stash(ops: Operations, choice: Choice, required: Fingerprint? = null) {
+    suspend fun stash(ops: Operations, choice: Choice, required: Fingerprint? = null, beforeDelete: suspend () -> Unit = {}) {
         val storage = ops.storage
         val source = choice.item
         val doc = choice.doc
@@ -74,9 +74,10 @@ class Vault(context: Context) {
             java.io.RandomAccessFile(file, "rw").use { it.fd.sync() }
             saveRecord(key, choice, digest)
             recorded = true
-            load()
             if (input().use { digestStream(it) } != digest || storage.stat(source) != doc)
                 throw OperationFailure("Source changed. The original and recovery copy were kept.")
+            currentCoroutineContext().ensureActive()
+            beforeDelete()
             currentCoroutineContext().ensureActive()
             if (!storage.delete(source))
                 throw OperationFailure("Trash copy saved. Couldn’t remove the original.")
@@ -98,6 +99,8 @@ class Vault(context: Context) {
                 throw e
             }
             if (String(meta.readFully()) != record.toString()) throw IOException()
+            val saved = SavedFile(key, choice.parent, choice.doc.name, digest, record.getLong("time"), choice.doc.directory)
+            entries.value = listOf(saved) + entries.value
     }
 
     suspend fun stashFolder(ops: Operations, choice: Choice, required: Fingerprint?) {
@@ -111,7 +114,6 @@ class Vault(context: Context) {
             if (required != null && required != backup.digest) throw OperationFailure("Folder changed. Original kept.")
             saveRecord(key, choice, backup.digest)
             saved = true
-            load()
             try { removeVerifiedTree(source, backup) } finally { ops.gallery.tree(source, backup) }
         } finally {
             if (!saved) target.deleteRecursively()

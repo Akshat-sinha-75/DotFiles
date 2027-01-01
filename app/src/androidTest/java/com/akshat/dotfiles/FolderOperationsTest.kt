@@ -163,6 +163,49 @@ class FolderOperationsTest {
             picture.delete()
             nested.delete()
             ops.gallery.changed(listOf(picture.path, nested.path))
+            ops.acknowledge()
+
+            val hidden = File(base, ".Hidden/.Nested")
+            check(hidden.mkdirs())
+            File(hidden, ".note.txt").writeText("secret")
+            val visible = indexFolders(listOf(parent), true, status = {}, list = storage::children)
+            val secret = visible.entries.single { it.doc.name == ".note.txt" }
+            assertEquals(Category.DOCUMENT, secret.bucket())
+            assertEquals(".note.txt", storage.children(secret.parent).single().name)
+            assertFalse(indexFolders(listOf(parent), false, status = {}, list = storage::children)
+                .entries.any { it.doc.name == ".note.txt" })
+
+            val dup = folder("Duplicates")
+            val originals = listOf("first.txt", "second.txt", "third.txt").map {
+                File(dup.id, it).apply { writeText("equal bytes") }
+            }
+            File(dup.id, "different.txt").writeText("other bytes")
+            suspend fun report() = findDuplicates(storage.children(dup).map { Choice(dup, it) }, {}) {
+                File(it.doc.id).inputStream().use { stream -> digestStream(stream) }
+            }
+            val group = report().groups.single()
+            assertEquals(3, group.files.size)
+            val keeper = group.files.single { it.doc.name == "second.txt" }
+            val plan = group.plan(keeper, storage.editable())
+            originals[1].writeText("new content")
+            ops.cleanDuplicates(listOf(plan))
+            idle()
+            assertTrue(originals.all { it.exists() })
+            assertTrue(ops.vault.entries.value.isEmpty())
+            ops.acknowledge()
+            originals[1].writeText("equal bytes")
+            val refreshed = report().groups.single()
+            ops.cleanDuplicates(listOf(refreshed.plan(refreshed.files.single { it.doc.name == "second.txt" }, storage.editable())))
+            idle()
+            assertFalse(originals[0].exists())
+            assertEquals("equal bytes", originals[1].readText())
+            assertFalse(originals[2].exists())
+            assertEquals("other bytes", File(dup.id, "different.txt").readText())
+            assertEquals(2, ops.vault.entries.value.count { it.parent == dup })
+            ops.acknowledge()
+            ops.restoreOriginal(ops.vault.entries.value.filter { it.parent == dup })
+            idle()
+            assertTrue(originals.all { it.readText() == "equal bytes" })
         } finally {
             base.deleteRecursively()
             // Gradle uninstalls the emulator test APK. Revoking access here kills instrumentation.

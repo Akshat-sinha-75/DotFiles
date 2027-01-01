@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 fun SearchHeader(query: String, change: (String) -> Unit, hint: String,
                  title: @Composable RowScope.() -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var focusOnOpen by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
     fun close() {
@@ -35,7 +36,7 @@ fun SearchHeader(query: String, change: (String) -> Unit, hint: String,
         AnimatedVisibility(!expanded, enter = fadeIn(), exit = fadeOut()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 title()
-                IconButton({ expanded = true }) { Icon(Icons.Default.Search, hint) }
+                IconButton({ focusOnOpen = true; expanded = true }) { Icon(Icons.Default.Search, hint) }
             }
         }
         AnimatedVisibility(expanded, enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(),
@@ -50,7 +51,7 @@ fun SearchHeader(query: String, change: (String) -> Unit, hint: String,
                         Icon(Icons.Default.Close, if (query.isEmpty()) "Close search" else "Clear search")
                     }
                 })
-            LaunchedEffect(Unit) { requester.requestFocus() }
+            LaunchedEffect(Unit) { if (focusOnOpen) requester.requestFocus(); focusOnOpen = false }
         }
     }
 }

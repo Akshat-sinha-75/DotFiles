@@ -29,7 +29,7 @@ fun Capacity(open: () -> Unit, analyze: () -> Unit, revision: Int) {
         space = withContext(Dispatchers.IO) {
             runCatching {
                 val stats = StatFs(context.filesDir.path)
-                stats.totalBytes to stats.availableBytes
+                physicalCapacity(context, stats.totalBytes) to stats.availableBytes
             }.getOrNull()
         }
     }
@@ -64,31 +64,6 @@ fun Capacity(open: () -> Unit, analyze: () -> Unit, revision: Int) {
     }
 }
 
-private suspend fun duplicates(storage: TreeStorage, entries: List<Choice>, tick: (Int) -> Unit): Pair<Set<Place>, Int> {
-    val groups = entries.filter { !it.doc.directory && it.doc.size != null }
-        .distinctBy { it.item.uri.authority to it.doc.id }.groupBy { it.doc.size }
-    val matches = mutableSetOf<Place>()
-    var count = 0
-    var missed = 0
-    for (group in groups.values.filter { it.size > 1 }) {
-        val hashes = mutableMapOf<Fingerprint, Place>()
-        for (choice in group) {
-            currentCoroutineContext().ensureActive()
-            try {
-                val item = choice.item
-                val key = storage.resolver.openInputStream(item.uri)?.use { digestStream(it) }
-                if (key != null) hashes.putIfAbsent(key, item)?.let {
-                    matches.add(it)
-                    matches.add(item)
-                } else missed++
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { missed++ }
-            tick(++count)
-        }
-    }
-    return matches to missed
-}
-
 @Composable
 fun Explore(model: BrowserModel, initial: Category, back: () -> Unit,
             open: (Place) -> Unit, send: (Place, Boolean) -> Unit, home: () -> Unit) {
@@ -97,32 +72,44 @@ fun Explore(model: BrowserModel, initial: Category, back: () -> Unit,
     val scroll = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf(initial) }
-    LaunchedEffect(category, query) { scroll.scrollToItem(0) }
+    var previousCategory by rememberSaveable { mutableStateOf(category) }
+    var previousQuery by rememberSaveable { mutableStateOf(query) }
+    LaunchedEffect(category, query) {
+        if (previousCategory != category || previousQuery != query) {
+            previousCategory = category
+            previousQuery = query
+            if (category != Category.APPS && category != Category.DUPLICATE) scroll.scrollToItem(0)
+        }
+    }
     val scan = model.scan.collectAsState().value
     val checked by model.scanCount.collectAsState()
     val storage = model.storage
     var done by remember { mutableIntStateOf(0) }
-    var matches by remember(scan) { mutableStateOf<Pair<Set<Place>, Int>?>(null) }
-    var page by remember { mutableStateOf<List<Choice>>(emptyList()) }
-    LaunchedEffect(scan, category) {
-        if (scan != null && category == Category.DUPLICATE && matches == null) {
+    val matches by model.duplicates.collectAsState()
+    var results by remember { mutableStateOf<List<Choice>?>(null) }
+    val busy = model.operations.progress.collectAsState().value != null
+    LaunchedEffect(scan, category, busy, matches) {
+        if (!busy && scan != null && category == Category.DUPLICATE && matches == null) {
             done = 0
-            matches = withContext(Dispatchers.IO) { duplicates(storage, scan.entries) { done = it } }
+            val report = withContext(Dispatchers.IO) {
+                findDuplicates(scan.entries, { done = it }) { file ->
+                    storage.resolver.openInputStream(file.item.uri)?.use { digestStream(it) }
+                }
+            }
+            if (model.scan.value === scan) model.duplicates.value = report
         }
     }
     LaunchedEffect(scan, category, query, matches) {
-        if (scan == null || category == Category.APPS) return@LaunchedEffect
+        if (scan == null || category == Category.APPS || category == Category.DUPLICATE) return@LaunchedEffect
         val term = query.trim()
         val group = category
-        val same = matches?.first.orEmpty()
-        page = withContext(Dispatchers.Default) {
+        results = withContext(Dispatchers.Default) {
             scan.entries.filter { entry ->
                 entry.doc.name.contains(term, true) && when (group) {
                     Category.ALL -> true
                     Category.DOWNLOADS -> scan.isDownload(entry)
                     Category.EMPTY -> entry.doc.directory && entry.item in scan.empty
                     Category.LARGE -> (entry.doc.size ?: 0) > 100_000_000
-                    Category.DUPLICATE -> entry.item in same
                     else -> !entry.doc.directory && entry.bucket() == group
                 }
             }.sortedByDescending { it.doc.size }
@@ -136,8 +123,11 @@ fun Explore(model: BrowserModel, initial: Category, back: () -> Unit,
                 PulseDot()
                 Spacer(Modifier.width(10.dp))
                 Text("Explore", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                if (category != Category.APPS) LayoutButton(lib, model)
-                IconButton(model::refresh) { Icon(Icons.Default.Refresh, "Rescan") }
+                if (category != Category.APPS && category != Category.DUPLICATE) LayoutButton(lib, model)
+                IconButton({
+                    if (category == Category.DUPLICATE) model.duplicates.value = null
+                    model.refresh()
+                }) { Icon(Icons.Default.Refresh, "Rescan") }
             }
             val chips = rememberLazyListState(initialFirstVisibleItemIndex = initial.ordinal)
             LazyRow(state = chips, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -151,8 +141,11 @@ fun Explore(model: BrowserModel, initial: Category, back: () -> Unit,
             else if (scan == null || category == Category.DUPLICATE && matches == null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("Checked ${if (scan == null) checked else done} items", color = Muted)
+            } else if (category == Category.DUPLICATE) {
+                matches?.let { DuplicateReview(model, it, query, open, send) }
             } else {
-                val missed = scan.missed + if (category == Category.DUPLICATE) matches?.second ?: 0 else 0
+                val page = results ?: return@Column
+                val missed = scan.missed
                 Text("${page.size} results · $missed unavailable" + if (scan.truncated) " · Scan limit reached" else "",
                     style = MaterialTheme.typography.bodySmall, color = Muted)
                 FileCollection(page, lib, model, scroll, null, open = {

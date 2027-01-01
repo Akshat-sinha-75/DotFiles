@@ -28,7 +28,27 @@ fun Usage.label(context: Context): String {
     return (if (unknown > 0) "At least " else "") + Formatter.formatFileSize(context, bytes)
 }
 
-data class InstalledApp(val id: String, val name: String, val usage: Usage)
+data class AppSpace(val code: Long, val data: Long, val cache: Long) {
+    val total get() = code + data + cache
+}
+
+fun appSpace(code: Long, dataIncludingCache: Long, cache: Long): AppSpace {
+    val data = dataIncludingCache.coerceAtLeast(0)
+    val cached = cache.coerceIn(0, data)
+    return AppSpace(code.coerceAtLeast(0), data - cached, cached)
+}
+
+@android.annotation.SuppressLint("MissingPermission")
+fun measureApps(context: Context, packageId: String? = null): AppSpace? = try {
+    val service = context.getSystemService(android.app.usage.StorageStatsManager::class.java)!!
+    val volume = android.os.storage.StorageManager.UUID_DEFAULT
+    val user = android.os.Process.myUserHandle()
+    val stats = if (packageId == null) service.queryStatsForUser(volume, user)
+        else service.queryStatsForPackage(volume, packageId, user)
+    appSpace(stats.appBytes, stats.dataBytes, stats.cacheBytes)
+} catch (_: Exception) { null }
+
+data class InstalledApp(val id: String, val name: String, val usage: Usage, val space: AppSpace? = null)
 
 @Suppress("DEPRECATION")
 fun installedApps(context: Context): List<InstalledApp> {
@@ -47,11 +67,26 @@ fun installedApps(context: Context): List<InstalledApp> {
 @Composable
 fun AppsList(model: BrowserModel, query: String) {
     val context = LocalContext.current
-    val apps by model.apps.collectAsState()
+    val packages by model.apps.collectAsState()
+    val revision by model.revision.collectAsState()
+    var measured by remember { mutableStateOf<List<InstalledApp>?>(null) }
+    LaunchedEffect(packages, revision) {
+        val list = packages ?: return@LaunchedEffect
+        measured = withContext(Dispatchers.IO) {
+            if (measureApps(context) == null) list else list.map { app ->
+                ensureActive()
+                val space = measureApps(context, app.id)
+                if (space == null) app else app.copy(usage = Usage(1, space.total), space = space)
+            }.sortedByDescending { it.usage.bytes }
+        }
+    }
+    val apps = measured ?: packages
+    fun size(bytes: Long) = Formatter.formatFileSize(context, bytes)
     val matches = remember(apps, query) {
         apps.orEmpty().filter { it.name.contains(query.trim(), true) || it.id.contains(query.trim(), true) }
     }
-    Text("Installed apps with launcher icons. Package sizes exclude data and cache. Tap an app for Android settings.",
+    if (measured == null && packages != null) LinearProgressIndicator(Modifier.fillMaxWidth())
+    Text("Launcher apps only. Tap for Android settings. Background services are included in the storage overview.",
         style = MaterialTheme.typography.bodySmall, color = Muted)
     if (apps == null) Text("App sizes unavailable")
     else if (matches.isEmpty()) Text("No matching apps")
@@ -72,7 +107,11 @@ fun AppsList(model: BrowserModel, query: String) {
                     }
                 }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp)) { icon?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize()) } }
-                    Text(app.name, Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(app.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(app.space?.let { "App ${size(it.code)}  /  Data ${size(it.data)}  /  Cache ${size(it.cache)}" }
+                            ?: "Package only", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
                     Text(app.usage.label(context), style = MaterialTheme.typography.bodySmall, color = LocalHighlight.current)
                 }
             }

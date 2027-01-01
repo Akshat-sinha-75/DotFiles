@@ -10,7 +10,7 @@ data class Scan(val entries: List<Choice>, val missed: Int, val truncated: Boole
 
 enum class Category(val title: String) {
     ALL("All"), IMAGE("Images"), VIDEO("Video"), AUDIO("Audio"), DOCUMENT("Documents"),
-    DOWNLOADS("Downloads"), APPS("Apps"), OTHER("Other"), LARGE("Over 100 MB"), EMPTY("Empty folders"), DUPLICATE("Duplicates")
+    DOWNLOADS("Downloads"), APPS("Apps"), OTHER("Other"), ARCHIVE("Archives"), INSTALLER("Installers"), LARGE("Over 100 MB"), EMPTY("Empty folders"), DUPLICATE("Duplicates")
 }
 
 private val internal = setOf("generateaudio", "generateglyph", "generateringtones", "generatenotification",
@@ -20,14 +20,18 @@ private val internal = setOf("generateaudio", "generateglyph", "generateringtone
 fun Choice.personal(): Boolean {
     val path = parent.id.lowercase()
     val name = doc.name.lowercase()
-    return !excluded && !name.startsWith("gen_nothing_") && !name.startsWith("dot-transfer-") &&
+    return (!excluded || revealHidden) && !name.startsWith("gen_nothing_") && !name.startsWith("dot-transfer-") &&
         !(name.startsWith("ptt-") && name.endsWith(".opus")) &&
-        parent.name.lowercase() !in internal && path.split('/').none { it in internal || it.startsWith(".") } &&
-        !doc.hidden && !name.endsWith(".nomedia")
+        parent.name.lowercase() !in internal && path.split('/').none { it in internal || (!revealHidden && it.startsWith(".")) } &&
+        (revealHidden || !doc.hidden) && !name.endsWith(".nomedia")
 }
+
+private val archives = setOf("zip","7z","rar","tar","gz","bz2","xz")
 
 fun Document.category(): Category = when {
     directory -> Category.ALL
+    name.substringAfterLast('.', "").lowercase() in archives -> Category.ARCHIVE
+    name.endsWith(".apk", true) || type == "application/vnd.android.package-archive" -> Category.INSTALLER
     type.startsWith("image/") -> Category.IMAGE
     type.startsWith("audio/") -> Category.AUDIO
     type.startsWith("video/") -> Category.VIDEO
@@ -61,7 +65,7 @@ suspend fun indexFolders(
         for (doc in children) {
             if (!hidden && doc.hidden) continue
             if (found.size >= limit) return Scan(found, missed, true, empty, unavailable, downloads)
-            val child = Choice(parent, doc, suppress)
+            val child = Choice(parent, doc, suppress, hidden)
             if (suppress && doc.directory) excluded.add(child.item)
             found.add(child)
             if (doc.directory) {

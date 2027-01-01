@@ -97,6 +97,18 @@ APK SHA-256 ca6726ab8789ebbc02052c808924321d2bd1b6637203f6ade249ba64b2a3ec38
 
 APK SHA-256 57e5ccf425225527dd557863ae066ae683fd72fbf7347ba2b8458476aa91020a
 
+## 1.8 personal build
+
+24 JVM tests and 20 Android tests per emulator passed on API 26 and 35. The mixed operation test covers changed keepers, same-size nonmatches, recovery of extras and hidden files in two nested hidden directories. Android 15 signed build checks included the disk chart, duplicate comparison and navigating into .DotHidden180/.Sub to find a dot-prefixed text file. After wording fixes, reran JVM tests and the API 35 suite. Verified APK v2 and v3 signatures.
+
+APK SHA-256 5033459fd4fd084c5dffcc010068ebb4ca1fc02d970b389e624e47ff1105b008
+
+## 1.9 personal build
+
+27 JVM tests and 20 Android tests per emulator on Android 8 and 15. Added accounting tests covering cache, indexed app media, recovery copies, denied access and inconsistent totals. Signed APK checked on Android 15 with a 48-folder test directory. Compared label bounds before and after Back in list, grid, Empty folders results and the Download row of the analyzer. All four matched.
+
+APK SHA-256 cba37221f101347d56b0056f2dc6ba649c654f310d8c0a21e658164c75c3e619
+
 ## Limits
 
 This is a personal build. No physical handset, SD-card removal, USB disconnect, remote cloud provider, long-duration disk exhaustion, elapsed 30-day expiry, TalkBack session or Play Store submission was tested. Performance budgets in the roadmap are goals, not measured device benchmarks. Some fault cases were simulated with streams. The system checks above span development builds, with a final signed build smoke test recorded separately.

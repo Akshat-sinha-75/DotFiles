@@ -11,7 +11,7 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.UUID
 
-data class Choice(val parent: Place, val doc: Document, val excluded: Boolean = false) {
+data class Choice(val parent: Place, val doc: Document, val excluded: Boolean = false, val revealHidden: Boolean = false) {
     val item get() = Place(parent.tree, doc.id, doc.name)
 }
 
@@ -132,15 +132,40 @@ class Operations(
         restoring.value = saved
     }
 
-    private suspend fun stash(choice: Choice, required: Fingerprint? = null) {
+    private suspend fun stash(choice: Choice, required: Fingerprint? = null, beforeDelete: suspend () -> Unit = {}) {
         if (choice.doc.directory) vault.stashFolder(this, choice, required)
         else {
-            vault.stash(this, choice, required)
+            vault.stash(this, choice, required, beforeDelete)
             if (choice.item.local) gallery.changed(listOf(choice.item.id))
         }
         fun inside(p: Place) = p.uri == choice.item.uri ||
             (choice.doc.directory && p.local && p.id.startsWith(choice.doc.id + "/"))
         library.update { lib -> lib.copy(recent = lib.recent.filterNot(::inside), pins = lib.pins.filterNot(::inside)) }
+    }
+
+    fun cleanDuplicates(plans: List<DuplicatePlan>) = run("Checking duplicates") {
+        var removed = 0
+        var skipped = 0
+        val protected = plans.mapTo(hashSetOf()) { it.keep.item.uri }
+        for (plan in plans) {
+            suspend fun verifyKeeper() {
+                if (storage.stat(plan.keep.item) != plan.keep.doc ||
+                    storage.resolver.openInputStream(plan.keep.item.uri)?.use { digestStream(it) } != plan.digest)
+                    throw OperationFailure("Kept copy changed.")
+            }
+            for (extra in plan.extras) {
+                currentCoroutineContext().ensureActive()
+                if (extra.doc.directory || extra.item.uri in protected) { skipped++; continue }
+                try {
+                    verifyKeeper()
+                    stash(extra, plan.digest) { verifyKeeper() }
+                    removed++
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { skipped++ }
+            }
+        }
+        outcome.value = Outcome((if (removed == 1) "1 extra copy moved to Trash." else "$removed extra copies moved to Trash.") +
+            if (skipped > 0) " $skipped skipped. Check files, access and available space." else "")
     }
 
     fun trash(files: List<Choice>) = run("Moving to Trash") {

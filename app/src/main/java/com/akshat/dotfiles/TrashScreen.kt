@@ -95,7 +95,7 @@ internal fun EmptyTrashButton(entries: List<SavedFile>, empty: (List<SavedFile>)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TrashScreen(model: BrowserModel, close: () -> Unit) {
+fun TrashScreen(model: BrowserModel, home: () -> Unit, close: () -> Unit) {
     val ops = model.operations
     val expiry by ops.vault.expiry.collectAsState()
     var confirmExpiry by remember { mutableStateOf(false) }
@@ -122,7 +122,7 @@ fun TrashScreen(model: BrowserModel, close: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(close) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
                 Text("Trash", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-                HomeButton(close)
+                HomeButton(home)
                 var options by remember { mutableStateOf(false) }
                 Box {
                     IconButton({ options = true }) { Icon(Icons.Default.MoreVert, "Trash settings") }

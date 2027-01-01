@@ -7,6 +7,18 @@ import org.junit.Test
 class UsageTest {
     private val root = Place("tree", "/storage/Download", "Download")
 
+    @Test fun contentGroupsSkipEmptyFilesAndReportOnlyExtraBytes() = runBlocking {
+        val items = listOf("a","b","c","d","e").mapIndexed { i, name ->
+            Choice(root, Document(name,name,"image/jpeg", if (i == 4) 0 else 10, (5-i).toLong()))
+        }
+        val result = findDuplicates(items, {}) {
+            Fingerprint(10, if (it.doc.name == "c") "different" else "same")
+        }
+        assertEquals(2, result.extras)
+        assertEquals(20L, result.bytes)
+        assertEquals("d", result.groups.single().files.first().doc.name)
+    }
+
     @Test fun generatedFilesStayInOther() {
         val files = listOf("gen_nothing_1_1.csv", "gen_nothing_noti_2_1.ogg", "PTT-20261231-WA0054.opus")
             .map { Choice(root, Document(it, it, "audio/ogg", 7)) }

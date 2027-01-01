@@ -94,22 +94,36 @@ private fun Workspace(model: BrowserModel, library: Library) {
         for (index in next.size + 1..path.size) screens.removeState("folder$index")
         model.navigate(next)
     }
+    // Keep each ancestor's grid alive while its child reads and sorts on IO.
+    val grids = List(path.size) { depth ->
+        key(depth, path[depth].uri) { androidx.compose.foundation.lazy.grid.rememberLazyGridState() }
+    }
+    fun closeExplore() { screens.removeState("explore"); explore = false }
+    fun closeAnalysis() { screens.removeState("analysis"); analysis = false }
+    fun home() {
+        trash = false
+        closeExplore()
+        closeAnalysis()
+        navigate(emptyList())
+    }
     if (trash) {
-        Page(true) { TrashScreen(model) { trash = false } }
+        Page(true) { TrashScreen(model, ::home) { trash = false } }
         TransferUi(model, null, { trash = false; navigate(it) }, addEditable, showPending = false)
         return
     }
-    if (explore) {
-        Page(true) { Explore(model, category, { explore = false }, {
-            explore = false
-            analysis = false
-            navigate(listOf(it))
-        }, send, { explore = false; analysis = false; navigate(emptyList()) }) }
-        TransferUi(model, null, { explore = false; analysis = false; navigate(it) }, addEditable)
+    if (explore && path.isEmpty()) {
+        screens.SaveableStateProvider("explore") {
+            Page(true) { Explore(model, category, ::closeExplore, { navigate(listOf(it)) }, send, ::home) }
+        }
+        TransferUi(model, null, navigate, addEditable)
         return
     }
-    if (analysis) {
-        Page(true) { Analysis(model, { analysis = false }) { category = it; explore = true } }
+    if (analysis && path.isEmpty()) {
+        screens.SaveableStateProvider("analysis") {
+            Page(true) { Analysis(model, ::closeAnalysis, { trash = true }, {
+                navigate(listOf(it))
+            }) { category = it; explore = true } }
+        }
         return
     }
     BackHandler(path.isNotEmpty()) { navigate(path.dropLast(1)) }
@@ -121,7 +135,7 @@ private fun Workspace(model: BrowserModel, library: Library) {
                     if (path.isNotEmpty()) IconButton({ navigate(path.dropLast(1)) }) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back")
                     }
-                    if (path.isNotEmpty()) HomeButton { navigate(emptyList()) }
+                    if (path.isNotEmpty()) HomeButton(::home)
                     if (path.isEmpty()) Options(library, model, null, false, addEditable, pick) { analysis = true }
                     PulseDot()
                     Spacer(Modifier.width(10.dp))
@@ -140,7 +154,7 @@ private fun Workspace(model: BrowserModel, library: Library) {
                     Page(path) {
                     if (path.isEmpty()) Home(library, grants, model, pick, navigate, send, volumes, { analysis = true }, { trash = true }) { category = it; explore = true }
                     else key(path.last().uri.toString()) {
-                        RealFolder(path, library, model, revision + changes, navigate, pick, send)
+                        RealFolder(path, library, model, revision + changes, navigate, pick, send, scroll = grids.last())
                     }
                     }
                 }
