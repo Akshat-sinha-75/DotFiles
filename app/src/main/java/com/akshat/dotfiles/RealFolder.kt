@@ -61,10 +61,9 @@ fun RealFolder(path: List<Place>, lib: Library, model: BrowserModel, revision: I
     val typing = compact && WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val crumbs = rememberScrollState()
     LaunchedEffect(crumbs.maxValue) { crumbs.scrollTo(crumbs.maxValue) }
-    if (!compact) Row(Modifier.fillMaxWidth().horizontalScroll(crumbs), verticalAlignment = Alignment.CenterVertically) {
-        TextButton({ navigate(emptyList()) }) { Text("Home") }
+    if (!compact && path.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(crumbs), verticalAlignment = Alignment.CenterVertically) {
         path.dropLast(1).forEachIndexed { index, parent ->
-            Text(" / ", color = Muted)
+            if (index > 0) Text(" / ", color = Muted)
             TextButton({ navigate(path.take(index + 1)) }) { Text(parent.name) }
         }
     }

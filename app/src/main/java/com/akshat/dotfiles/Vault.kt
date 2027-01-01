@@ -47,6 +47,8 @@ class Vault(context: Context) {
         }.sortedByDescending { it.time }
     }
 
+    fun previewUri(saved: SavedFile) = android.net.Uri.fromFile(blob(saved.key))
+
     fun open(saved: SavedFile) = blob(saved.key).inputStream()
 
     suspend fun stash(ops: Operations, choice: Choice, required: Fingerprint? = null) {
@@ -110,7 +112,7 @@ class Vault(context: Context) {
             saveRecord(key, choice, backup.digest)
             saved = true
             load()
-            removeVerifiedTree(source, backup)
+            try { removeVerifiedTree(source, backup) } finally { ops.gallery.tree(source, backup) }
         } finally {
             if (!saved) target.deleteRecursively()
         }
@@ -123,9 +125,28 @@ class Vault(context: Context) {
 
     fun purge(saved: SavedFile) {
         require(saved in entries.value)
+        removeCopy(saved)
+        load()
+    }
+
+    suspend fun purgeBatch(confirmed: List<SavedFile>) {
+        val current = entries.value.toHashSet()
+        try {
+            for (saved in confirmed) {
+                currentCoroutineContext().ensureActive()
+                if (!current.remove(saved)) continue
+                try { removeCopy(saved) }
+                catch (_: IOException) { continue }
+                catch (_: SecurityException) { continue }
+            }
+        } finally {
+            load()
+        }
+    }
+
+    private fun removeCopy(saved: SavedFile) {
         val file = blob(saved.key)
         if (file.exists() && !(if (saved.folder) file.deleteRecursively() else file.delete())) throw IOException()
         metadata(saved.key).delete()
-        load()
     }
 }

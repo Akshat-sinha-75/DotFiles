@@ -2,7 +2,7 @@
 
 A quiet Android file manager for finding, opening and organizing files. The first release should make three things obvious at every step — which folder you are in, what will change and how to recover if something goes wrong.
 
-**Personal build · 1.6** · This README sets the implementation order and release criteria. The [original design brief](dot_files_plan.md) preserves the visual specifications and feature ideas. Where the two differ, follow this roadmap.
+**Personal build · 1.7** · This README sets the implementation order and release criteria. The [original design brief](dot_files_plan.md) preserves the visual specifications and feature ideas. Where the two differ, follow this roadmap.
 
 ## Run Dot Files
 
@@ -15,7 +15,7 @@ Use JDK 17, Android SDK platform 35 and Build Tools 34.0.0. In Android Studio, o
 3. Tap a file to launch a compatible app. The info button shows metadata and a single-file Share action. Only temporary read grants accompany shared files. Long-press a file and drag across other files, then tap Share on the floating bar to open Android sharing.
 4. Home remembers up to 12 viewer launches. Dot Files cannot tell whether another app rendered the file. Clear history or disable it in Options. Disabling history also removes existing entries. Removing a folder shortcut releases access and forgets associated pins and history without deleting files.
 5. Internal storage and mounted volumes appear automatically. Android controls which locations are writable. Options → Connect a folder remains available for separate providers or if you decline broad access.
-6. Open Info for details, preview or sharing. To rename one editable item, long-press it and choose More actions > Rename on the bottom bar. Long-press and drag to select files and folders together. The bottom bar offers Copy, Move, ZIP and Trash. Folder transfers use device storage. Choose a destination by browsing, then tap Copy here or Move here. Home → Options → Trash contains recovery copies. Expiry is off by default.
+6. Open Info for details, preview or sharing. To rename one editable item, long-press it and choose More actions > Rename on the bottom bar. Long-press and drag to select files and folders together. The bottom bar offers Copy, Move, ZIP and Trash. Folder transfers use device storage. Choose a destination by browsing, then tap Copy here or Move here. The full-width Trash bar on Home contains recovery copies. Expiry is off by default.
 7. Use **Search all files** or a category tile to search the automatic device index. It covers accessible shared volumes and excludes private app storage and restricted Android directories. Hidden entries follow the Show hidden files setting. Dot Files stores a private directory index, watches accessible device folders and checks metadata after reopening. New volumes, newly visible folders and missing caches require initial indexing. Duplicate checks are opt-in.
 8. **Options** switches between list and grid in the browser. Home options include compact rows and accent presets. Add the Dot Files widget from the launcher to see internal storage and open the app.
 9. For a ZIP, use Info → Preview → Extract to new folder. To create a ZIP, long-press files and choose ZIP. Archives are limited to 1,000 entries, 16 path components and 256 MiB of expanded data. Interrupted archive jobs can leave partial output. Inspect the new folder or file before retrying. Text previews are limited to 2 MiB.

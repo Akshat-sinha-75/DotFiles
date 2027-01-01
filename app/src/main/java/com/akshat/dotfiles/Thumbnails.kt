@@ -45,13 +45,16 @@ internal fun firstPage(resolver: ContentResolver, uri: Uri): Bitmap? =
 
 @Composable
 fun Thumbnail(file: Choice, modifier: Modifier) {
-    val doc = file.doc
+    DocumentThumbnail(file.doc, file.item.uri, modifier)
+}
+
+@Composable
+fun DocumentThumbnail(doc: Document, uri: Uri, modifier: Modifier) {
     if (doc.directory) {
         Icon(painterResource(R.drawable.ic_folder), null, modifier.size(32.dp))
         return
     }
     val context = LocalContext.current
-    val uri = file.item.uri
     val key = "$uri|${doc.modified}|${doc.size}"
     val ext = doc.name.substringAfterLast('.', "").lowercase()
     val video = doc.type.startsWith("video/") || ext in listOf("mp4","mkv","webm","mov")

@@ -79,6 +79,24 @@ APK SHA-256 fc50120d6f3c9230291ae77dd80f08977dde9c72cb8d4cb0c64323c2dc273e95
 
 APK SHA-256 ad8976cb838a7777d098785ebb7b1138a80d90e2cf968783be4736742a2bc048
 
+## 1.7 personal build
+
+23 JVM tests and 18 Android tests per emulator passed on API 26 and 35. Lint returned zero errors and 34 warnings. APK v2 and v3 signatures verified. Tests covered Home navigation, both Trash layouts, missing local parent recreation, collision-safe batch restoration and MediaStore visibility before deletion, after deletion and after restoring a file and an album. The signed build displayed both test thumbnails and restored two images to their original paths. MediaStore reported both images under their original album. Nothing Gallery itself was not tested.
+
+APK SHA-256 669038f0fa9ebff5e9fff18cfd67378d084a02223381024b32085c39403429c7
+
+## 1.7.1 personal build
+
+23 JVM tests and 19 Android tests per emulator passed on API 26 and 35. Tests covered cancelling and confirming Empty Trash and clearing a mixed batch of disposable recovery files and folders while retaining restored copies. Verified APK v2 and v3 signatures.
+
+APK SHA-256 ca6726ab8789ebbc02052c808924321d2bd1b6637203f6ade249ba64b2a3ec38
+
+## 1.7.2 personal build
+
+23 JVM tests and 20 tests per Android emulator passed on API 26 and 35. Tests covered cancelling and confirming deletion of selected Trash items, distinct keys for matching filenames and preservation of the unselected file after reloading the vault. Verified APK v2 and v3 signatures.
+
+APK SHA-256 57e5ccf425225527dd557863ae066ae683fd72fbf7347ba2b8458476aa91020a
+
 ## Limits
 
 This is a personal build. No physical handset, SD-card removal, USB disconnect, remote cloud provider, long-duration disk exhaustion, elapsed 30-day expiry, TalkBack session or Play Store submission was tested. Performance budgets in the roadmap are goals, not measured device benchmarks. Some fault cases were simulated with streams. The system checks above span development builds, with a final signed build smoke test recorded separately.

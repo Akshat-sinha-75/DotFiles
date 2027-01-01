@@ -137,6 +137,7 @@ class BrowserModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (storage.children(choice.parent).any { it.name.equals(name, true) })
             throw OperationFailure("That name is already taken.")
         val renamed = operations.renameItem(choice.item, name)
+        if (renamed.local && !choice.doc.directory) operations.gallery.changed(listOf(choice.item.id, renamed.id))
         store.update { old ->
             fun replace(items: List<Place>) = items.map { if (it.uri == choice.item.uri) renamed else it }
             old.copy(pins = replace(old.pins), recent = replace(old.recent))

@@ -24,7 +24,7 @@ fun NameDialog(title: String, initial: String, close: () -> Unit, submit: (Strin
 }
 
 @Composable
-fun TransferUi(model: BrowserModel, folder: Place?, navigate: (List<Place>) -> Unit, add: () -> Unit) {
+fun TransferUi(model: BrowserModel, folder: Place?, navigate: (List<Place>) -> Unit, add: () -> Unit, showPending: Boolean = true) {
     val ops = model.operations
     val moving by ops.moving.collectAsState()
     val restoring by ops.restoring.collectAsState()
@@ -34,7 +34,7 @@ fun TransferUi(model: BrowserModel, folder: Place?, navigate: (List<Place>) -> U
     val proposal by ops.proposal.collectAsState()
     val result by ops.outcome.collectAsState()
     val editable by model.editable.collectAsState()
-    if (pending.isNotEmpty()) {
+    if (showPending && pending.isNotEmpty()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("${pending.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             TextButton({ ops.select(emptyList()) }) { Text("Cancel") }

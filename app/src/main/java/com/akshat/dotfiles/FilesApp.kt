@@ -95,8 +95,8 @@ private fun Workspace(model: BrowserModel, library: Library) {
         model.navigate(next)
     }
     if (trash) {
-        Page(true) { TrashScreen(model.operations) { trash = false } }
-        TransferUi(model, null, navigate, addEditable)
+        Page(true) { TrashScreen(model) { trash = false } }
+        TransferUi(model, null, { trash = false; navigate(it) }, addEditable, showPending = false)
         return
     }
     if (explore) {
@@ -104,7 +104,7 @@ private fun Workspace(model: BrowserModel, library: Library) {
             explore = false
             analysis = false
             navigate(listOf(it))
-        }, send) }
+        }, send, { explore = false; analysis = false; navigate(emptyList()) }) }
         TransferUi(model, null, { explore = false; analysis = false; navigate(it) }, addEditable)
         return
     }
@@ -121,7 +121,8 @@ private fun Workspace(model: BrowserModel, library: Library) {
                     if (path.isNotEmpty()) IconButton({ navigate(path.dropLast(1)) }) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back")
                     }
-                    if (path.isEmpty()) Options(library, model, null, false, addEditable, pick, { analysis = true }) { trash = true }
+                    if (path.isNotEmpty()) HomeButton { navigate(emptyList()) }
+                    if (path.isEmpty()) Options(library, model, null, false, addEditable, pick) { analysis = true }
                     PulseDot()
                     Spacer(Modifier.width(10.dp))
                     val current = path.lastOrNull()
@@ -130,14 +131,14 @@ private fun Workspace(model: BrowserModel, library: Library) {
                     if (compact && current != null && (!current.local || !current.root)) PinButton(current, library, model)
                     if (path.isNotEmpty() || sources.isNotEmpty()) IconButton(model::refresh) { Icon(Icons.Default.Refresh, "Refresh") }
                     if (current != null && !compact) LayoutButton(library, model)
-                    if (current != null) Options(library, model, current, current.tree in editable, addEditable, pick, {}) { trash = true }
+                    if (current != null) Options(library, model, current, current.tree in editable, addEditable, pick) {}
                 }
                 if (!typing) DotDivider()
                 if (connecting) LinearProgressIndicator(Modifier.fillMaxWidth())
                 TransferUi(model, path.lastOrNull(), navigate, addEditable)
                 screens.SaveableStateProvider("folder${path.size}") {
                     Page(path) {
-                    if (path.isEmpty()) Home(library, grants, model, pick, navigate, send, volumes, { analysis = true }) { category = it; explore = true }
+                    if (path.isEmpty()) Home(library, grants, model, pick, navigate, send, volumes, { analysis = true }, { trash = true }) { category = it; explore = true }
                     else key(path.last().uri.toString()) {
                         RealFolder(path, library, model, revision + changes, navigate, pick, send)
                     }
@@ -150,7 +151,7 @@ private fun Workspace(model: BrowserModel, library: Library) {
 }
 
 @Composable
-private fun Options(lib: Library, model: BrowserModel, folder: Place?, editable: Boolean, add: () -> Unit, pick: () -> Unit, analyze: () -> Unit, trash: () -> Unit) {
+private fun Options(lib: Library, model: BrowserModel, folder: Place?, editable: Boolean, add: () -> Unit, pick: () -> Unit, analyze: () -> Unit) {
     var create by remember { mutableStateOf(false) }
     if (create && folder != null) NameDialog("New folder", "", { create = false }) {
         model.operations.newFolder(folder, it)
@@ -168,10 +169,13 @@ private fun Options(lib: Library, model: BrowserModel, folder: Place?, editable:
                     DropdownMenuItem(text = { Text("Analyze storage") }, onClick = { expanded = false; analyze() })
                 HorizontalDivider()
             }
-            if (folder == null) DropdownMenuItem(text = { Text("Trash") }, onClick = {
-                expanded = false
-                trash()
-            })
+            if (folder == null && model.volumes.collectAsState().value.isNotEmpty()) {
+                val scan by model.scan.collectAsState()
+                DropdownMenuItem(text = { Text("Sync Gallery") }, enabled = scan != null, onClick = {
+                    expanded = false
+                    scan?.let { model.operations.syncGallery(it) }
+                })
+            }
             if (folder == null) DropdownMenuItem(text = { Text("Connect a folder") }, onClick = { expanded = false; pick() })
             if (folder == null || !editable) {
                 DropdownMenuItem(text = { Text("Add editable folder") }, onClick = { expanded = false; add() })
@@ -220,7 +224,7 @@ private fun Options(lib: Library, model: BrowserModel, folder: Place?, editable:
 
 @Composable
 private fun Home(lib: Library, grants: Set<String>?, model: BrowserModel, pick: () -> Unit,
-                 navigate: (List<Place>) -> Unit, send: (Place, Boolean) -> Unit, volumes: List<Place>, analyze: () -> Unit, explore: (Category) -> Unit) {
+                 navigate: (List<Place>) -> Unit, send: (Place, Boolean) -> Unit, volumes: List<Place>, analyze: () -> Unit, trash: () -> Unit, explore: (Category) -> Unit) {
     val editable by model.editable.collectAsStateWithLifecycle()
     var remove by remember { mutableStateOf<Place?>(null) }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -236,8 +240,9 @@ private fun Home(lib: Library, grants: Set<String>?, model: BrowserModel, pick: 
                 FileRow(root.name, if (root.tree in editable) "Browse files" else "Read only", true,
                     { navigate(listOf(root)) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.padding(end = 14.dp)) }
             }
-            item { CategoryPanel(model, explore) }
         }
+        item { TrashIsland(model.operations, trash) }
+        if (volumes.isNotEmpty() || lib.roots.isNotEmpty()) item { CategoryPanel(model, explore) }
         val locations = (lib.pins + lib.roots).distinctBy { it.uri }.filterNot { it.local && (it.root || it.tree !in grants.orEmpty()) }
         if (locations.isNotEmpty()) item { Section("LOCATIONS") }
         items(locations, key = { it.uri.toString() }) { place ->

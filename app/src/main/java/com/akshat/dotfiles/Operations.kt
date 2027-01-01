@@ -30,7 +30,13 @@ class Operations(
     private val scope: CoroutineScope,
     private val refresh: () -> Unit,
 ) {
+    val gallery = GallerySync(context.applicationContext)
     val vault = Vault(context)
+
+    fun syncGallery(scan: Scan) = run("Updating Gallery", invalidate = false) {
+        val (found, total) = gallery.repair(scan) { progress.value = Progress("Indexed $it media files") }
+        outcome.value = Outcome("Android indexed $found of $total media files. Gallery may take a moment to update.")
+    }
     private val library = LibraryStore(context)
     val moving = MutableStateFlow(false)
     val restoring = MutableStateFlow<SavedFile?>(null)
@@ -81,7 +87,7 @@ class Operations(
         progress.value = Progress(label)
         work = scope.launch {
             try { withContext(Dispatchers.IO) { task() } }
-            catch (_: CancellationException) { outcome.value = Outcome("Stopped. Check the destination before retrying.") }
+            catch (_: CancellationException) { outcome.value = Outcome(if (label == "Emptying Trash" || label == "Deleting selected items") "Stopped. Removed items cannot be recovered." else "Stopped. Check the destination before retrying.") }
             catch (e: OperationFailure) { outcome.value = Outcome(e.message ?: "Operation stopped") }
             catch (_: SecurityException) { outcome.value = Outcome("Access changed. Reconnect the folder and retry.") }
             catch (_: Exception) { outcome.value = Outcome("Couldn’t finish. Check free space, folder access and the destination.") }
@@ -128,7 +134,10 @@ class Operations(
 
     private suspend fun stash(choice: Choice, required: Fingerprint? = null) {
         if (choice.doc.directory) vault.stashFolder(this, choice, required)
-        else vault.stash(this, choice, required)
+        else {
+            vault.stash(this, choice, required)
+            if (choice.item.local) gallery.changed(listOf(choice.item.id))
+        }
         fun inside(p: Place) = p.uri == choice.item.uri ||
             (choice.doc.directory && p.local && p.id.startsWith(choice.doc.id + "/"))
         library.update { lib -> lib.copy(recent = lib.recent.filterNot(::inside), pins = lib.pins.filterNot(::inside)) }
@@ -138,6 +147,21 @@ class Operations(
         val roots = topLevel(files)
         for (choice in roots) stash(choice)
         outcome.value = Outcome("${roots.size} moved to Trash")
+    }
+
+    fun emptyTrash(confirmed: List<SavedFile>) = run("Emptying Trash", invalidate = false) {
+        vault.purgeBatch(confirmed)
+        val remaining = vault.entries.value.size
+        outcome.value = Outcome(if (remaining == 0) "Trash emptied." else
+            "$remaining item(s) remain in Trash. Check them before retrying.")
+    }
+
+    fun deleteSelected(confirmed: List<SavedFile>) = run("Deleting selected items", invalidate = false) {
+        val keys = confirmed.mapTo(hashSetOf()) { it.key }
+        vault.purgeBatch(confirmed)
+        val remaining = vault.entries.value.count { it.key in keys }
+        outcome.value = Outcome(if (remaining == 0) "Deleted ${keys.size} selected item(s) permanently."
+            else "$remaining selected item(s) could not be deleted. Check Trash before retrying.")
     }
 
     fun purge(saved: SavedFile) = run("Removing recovery copy") {
@@ -170,19 +194,7 @@ class Operations(
             val name = plan.names[index]
             if (skip && name != choice.doc.name) continue
             val saved = restoring.value
-            val verified = if (choice.doc.directory) {
-                if (!safeName(name) || !plan.folder.local) throw OperationFailure("Invalid folder destination.")
-                val source = if (saved != null) vault.folder(saved) else sourceFolder(choice)
-                val folder = storage.device.resolve(plan.folder, true)
-                val target = java.io.File(folder, name)
-                storage.device.resolve(Place(plan.folder.tree, target.path, name), true)
-                record(JSONObject().put("destination", listOf(plan.folder).encoded()).put("name", name))
-                val result = copyTree(source, target) { progress.value = Progress("Copying $it") }
-                if (saved != null && saved.digest != result.digest)
-                    throw OperationFailure("Recovery verification failed. Trash copy kept.")
-                journal.delete()
-                result.digest
-            } else copy(choice, plan.folder, name, saved)
+            val verified = copyItem(choice, plan.folder, name, saved)
             clipboard.value = clipboard.value - choice
             if (saved != null) vault.purge(saved)
             else if (moving.value) stash(choice, verified)
@@ -190,6 +202,61 @@ class Operations(
         }
         select(emptyList())
         outcome.value = Outcome("$copied verified · ${plan.files.size - copied} skipped", plan.folder)
+    }
+
+    private suspend fun copyItem(choice: Choice, destination: Place, name: String, saved: SavedFile?): Fingerprint {
+        return if (choice.doc.directory) {
+            if (!safeName(name) || !destination.local) throw OperationFailure("Invalid folder destination.")
+            val source = if (saved != null) vault.folder(saved) else sourceFolder(choice)
+            val folder = storage.device.resolve(destination, true)
+            val target = java.io.File(folder, name)
+            storage.device.resolve(Place(destination.tree, target.path, name), true)
+            record(JSONObject().put("destination", listOf(destination).encoded()).put("name", name))
+            val result = copyTree(source, target) { progress.value = Progress("Copying $it") }
+            if (saved != null && saved.digest != result.digest)
+                throw OperationFailure("Recovery verification failed. Trash copy kept.")
+            gallery.tree(target, result)
+            journal.delete()
+            result.digest
+        } else copy(choice, destination, name, saved)
+    }
+
+    private suspend fun ensureOriginalFolder(parent: Place) {
+        if (parent.local) {
+            val directory = storage.device.resolve(parent, true)
+            if (!directory.exists()) java.nio.file.Files.createDirectories(directory.toPath())
+        }
+        writable(parent)
+    }
+
+    fun restoreOriginal(items: List<SavedFile>) = run("Restoring to original locations") {
+        var restored = 0
+        var renamed = 0
+        val failed = mutableListOf<String>()
+        val batch = items.distinctBy { it.key }.sortedBy { it.parent.id.length }
+        for (saved in batch) {
+            currentCoroutineContext().ensureActive()
+            try {
+                if (saved !in vault.entries.value) throw IOException()
+                val parent = saved.parent
+                ensureOriginalFolder(parent)
+                val used = storage.children(parent).mapTo(hashSetOf()) { it.name }
+                val name = freeName(saved.name, used)
+                val choice = Choice(parent, Document(saved.key, saved.name,
+                    if (saved.folder) Flags.MIME_TYPE_DIR else "application/octet-stream", saved.digest.count))
+                copyItem(choice, parent, name, saved)
+                vault.purge(saved)
+                restored++
+                if (name != saved.name) renamed++
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { failed.add(saved.name) }
+        }
+        val message = buildString {
+            append("Restored $restored of ${batch.size} to original locations.")
+            if (renamed > 0) append(" Kept both copies for $renamed name conflicts.")
+            if (failed.isNotEmpty()) append(" Check the destination and Trash for ${failed.take(3).joinToString()}. You can also restore elsewhere.")
+        }
+        outcome.value = Outcome(message, if (restored > 0) batch.map { it.parent }.distinct().singleOrNull() else null)
     }
 
     suspend fun renameItem(item: Place, name: String): Place {
@@ -242,6 +309,7 @@ class Operations(
             if (published.name != name || resolver.openInputStream(published.uri)?.use { digestStream(it) } != print)
                 throw OperationFailure("Couldn’t verify the final file. Inspect the destination.")
             journal.delete()
+            if (published.local) gallery.changed(listOf(published.id))
             return print
         } finally {
             if (!publishing) withContext(NonCancellable) {

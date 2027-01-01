@@ -91,7 +91,7 @@ private suspend fun duplicates(storage: TreeStorage, entries: List<Choice>, tick
 
 @Composable
 fun Explore(model: BrowserModel, initial: Category, back: () -> Unit,
-            open: (Place) -> Unit, send: (Place, Boolean) -> Unit) {
+            open: (Place) -> Unit, send: (Place, Boolean) -> Unit, home: () -> Unit) {
     BackHandler(onBack = back)
     val lib by model.library.collectAsState()
     val scroll = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -132,6 +132,7 @@ fun Explore(model: BrowserModel, initial: Category, back: () -> Unit,
         Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
             SearchHeader(query, { query = it }, "Search all files") {
                 IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
+                HomeButton(home)
                 PulseDot()
                 Spacer(Modifier.width(10.dp))
                 Text("Explore", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)

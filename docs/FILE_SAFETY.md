@@ -16,7 +16,7 @@ Move verifies the new file before moving the source to Trash. It may require spa
 
 ## Trash
 
-Trash stores a verified private copy before requesting deletion of the source. Restore lets you select a different folder if the original parent is missing. After a successful verified restore the private recovery copy is removed. Deleting a Trash entry permanently erases that recovery copy.
+Trash stores a verified private copy before requesting deletion of the source. Restore uses each original parent folder, recreating missing local parents where possible. Existing names are preserved by assigning a numbered suffix to the restored item. Restore elsewhere remains available in the individual item menu. A partially completed batch may leave some items in Trash. After a successful verified restore the private recovery copy is removed. Deleting a Trash entry permanently erases that recovery copy. Empty Trash permanently deletes the recovery copies shown at confirmation, including nested folder contents. Cancel before confirming to keep everything. Stopping a running cleanup cannot recover items already deleted.
 
 **Uninstalling, clearing app data or replacing the app with a differently signed build can lose recovery data. Restore important items first.** Uninstall also removes the history and pins. Expiry is disabled by default. When enabled, copies older than 30 days are purged on launch. Do not use Trash as your only backup.
 

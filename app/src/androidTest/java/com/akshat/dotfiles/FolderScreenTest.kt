@@ -90,6 +90,33 @@ class FolderScreenTest {
         ui.runOnIdle { assertNull(selected) }
     }
 
+    @Test fun selectedDeletionRequiresConfirmationAndUsesSelectedKeys() {
+        val targets = listOf("one", "two").map { SavedFile(it, root, "same.jpg", Fingerprint(123, "test"), 0L) }
+        var removed = emptyList<SavedFile>()
+        ui.setContent { DotFilesTheme {
+            TrashSelectionBar(targets, clear = {}, restore = {}, delete = { removed = it })
+        } }
+        ui.onNodeWithText("Delete forever").performClick()
+        ui.onNodeWithText("Delete 2 selected items?").assertExists()
+        ui.onNodeWithText("Cancel").performClick()
+        ui.runOnIdle { assertTrue(removed.isEmpty()) }
+        ui.onNodeWithText("Delete forever").performClick()
+        ui.onNodeWithText("Delete").performClick()
+        ui.runOnIdle { assertEquals(targets, removed) }
+    }
+
+    @Test fun emptyTrashRequiresConfirmation() {
+        val files = listOf(SavedFile("test", root, "demo", Fingerprint(123, "test"), 0L))
+        var removed = emptyList<SavedFile>()
+        ui.setContent { DotFilesTheme { EmptyTrashButton(files) { removed = it } } }
+        ui.onNodeWithText("Empty Trash").performClick()
+        ui.onNodeWithText("Cancel").performClick()
+        ui.runOnIdle { assertTrue(removed.isEmpty()) }
+        ui.onNodeWithText("Empty Trash").performClick()
+        ui.onNodeWithText("Delete forever").performClick()
+        ui.runOnIdle { assertEquals(files, removed) }
+    }
+
     @Test fun hiddenAndSearch() {
         show()
         await("Brief.pdf")

@@ -17,6 +17,15 @@ class BrowserTest {
         ui.onNodeWithText("Add folder").assertDoesNotExist()
     }
 
+    @Test fun homeTrashAndLayouts() {
+        waitForHome()
+        ui.onNodeWithText("Trash").performScrollTo().performClick()
+        ui.onNodeWithText("Detailed").performClick().assertIsSelected()
+        ui.onNodeWithText("List").performClick().assertIsSelected()
+        ui.onNodeWithContentDescription("Home").performClick()
+        ui.onNodeWithText("Trash").assertExists()
+    }
+
     @Test fun firstLaunchUsesDeviceAccess() { waitForHome() }
 
     @Test fun homeSurvivesRecreation() {

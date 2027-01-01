@@ -97,8 +97,72 @@ class FolderOperationsTest {
             idle()
             assertTrue(ops.outcome.value.toString(), storage.children(copies).isEmpty())
             assertEquals(3, ops.vault.entries.value.size)
-            ops.vault.entries.value.filter { it.parent == copies }.forEach { ops.vault.purge(it) }
+            val batchInTrash = ops.vault.entries.value.filter { it.parent == copies }
+            val keep = batchInTrash.single { it.name == "note.txt" }
+            ops.deleteSelected(batchInTrash.filter { it.key != keep.key })
+            idle()
+            ops.vault.load()
+            assertEquals(listOf(keep), ops.vault.entries.value)
+            assertEquals("two", ops.vault.open(keep).bufferedReader().use { it.readText() })
+            ops.acknowledge()
+            ops.emptyTrash(listOf(keep))
+            idle()
+            assertEquals("Trash emptied.", ops.outcome.value?.message)
+            ops.vault.load()
+            verify(File(recovered.id))
             assertTrue(ops.vault.entries.value.isEmpty())
+            ops.acknowledge()
+
+            // Exercise real MediaStore visibility, not just filesystem existence.
+            val album = folder("Album")
+            val picture = File(album.id, "restored.png")
+            val nested = File(base, "Nested/Photos/inside.png")
+            check(nested.parentFile!!.mkdirs())
+            for (image in listOf(picture, nested)) {
+                context.resources.openRawResource(R.drawable.dot_art).use { stream ->
+                    image.outputStream().use { stream.copyTo(it) }
+                }
+            }
+            @Suppress("DEPRECATION")
+            suspend fun indexed(file: File, expected: Boolean) {
+                val images = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                repeat(100) {
+                    val present = context.contentResolver.query(images, arrayOf("_id"), "_data = ?",
+                        arrayOf(file.path), null)?.use { it.moveToFirst() } == true
+                    if (present == expected) return
+                    delay(100)
+                }
+                fail("MediaStore visibility for ${file.name} should be $expected")
+            }
+            val scan = indexFolders(listOf(parent), false, status = {}, list = storage::children)
+            ops.syncGallery(scan)
+            idle()
+            indexed(picture, true)
+            indexed(nested, true)
+            ops.acknowledge()
+            val chosen = storage.children(parent).filter { it.name == "Nested" }
+                .map { Choice(parent, it) } + storage.children(album).map { Choice(album, it) }
+            val conflict = File(base, "conflict.txt")
+            conflict.writeText("original")
+            ops.trash(chosen + Choice(parent, storage.children(parent).single { it.name == conflict.name }))
+            idle()
+            assertEquals(3, ops.vault.entries.value.size)
+            indexed(picture, false)
+            indexed(nested, false)
+            check(File(album.id).delete())
+            conflict.writeText("new")
+            ops.acknowledge()
+            ops.restoreOriginal(ops.vault.entries.value.filter { it.parent == parent || it.parent == album })
+            idle()
+            assertTrue(ops.outcome.value.toString(), ops.vault.entries.value.isEmpty())
+            assertEquals("new", conflict.readText())
+            assertEquals("original", File(base, "conflict (1).txt").readText())
+            assertTrue(picture.isFile && nested.isFile)
+            indexed(picture, true)
+            indexed(nested, true)
+            picture.delete()
+            nested.delete()
+            ops.gallery.changed(listOf(picture.path, nested.path))
         } finally {
             base.deleteRecursively()
             // Gradle uninstalls the emulator test APK. Revoking access here kills instrumentation.

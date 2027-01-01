@@ -51,7 +51,8 @@ fun Analysis(model: BrowserModel, back: () -> Unit, open: (Category) -> Unit) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-                Text("Storage analysis", style = MaterialTheme.typography.headlineMedium)
+                Text("Storage analysis", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                HomeButton(back)
             }
             DotDivider()
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
